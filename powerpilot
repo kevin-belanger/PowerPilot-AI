@@ -4,6 +4,7 @@ cd "$(CDPATH='' cd -- "$(dirname -- "$0")" && pwd)"
 root=$(pwd -P)
 export DATA_DIR="$root/data"
 export PATH="$root/data/toolchain/bin:$root/data/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin:$PATH"
+. "$root/runtime/docker-env.sh"
 action=${1:-help}
 platform=$(uname -s)
 admin(){ if [ "$(id -u)" = 0 ]; then "$@"; else sudo "$@"; fi; }
@@ -55,6 +56,7 @@ case "$action" in
     fi
     # Use the same PATH as the service, even without a login shell.
     PATH="$root/data/toolchain/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin" sh runtime/install-node.sh
+    sh runtime/install-docker.sh
     setup
     install_service
     node --input-type=module - "$(port)" "$(cat app/VERSION)" <<'JS'
@@ -66,7 +68,7 @@ for(let i=0;i<20;i++){
 console.error('Le serveur ne répond pas sur le port '+port+'. Consulte sh powerpilot logs.');process.exit(1);
 JS
     echo "PowerPilot AI : http://127.0.0.1:$(port)"
-    echo "Docker et le reverse proxy ne sont pas requis. sh powerpilot public DOMAINE pour une configuration Caddy."
+    echo "Docker est configuré ; le proxy HTTPS reste facultatif. sh powerpilot public DOMAINE pour configurer un accès HTTPS."
     ;;
   start|stop|restart|status) ctl "$action" ;;
   logs) if [ "$manager" = systemd ]; then admin journalctl -u "$service" -n 100 -f; else tail -n 100 -f data/server.log; fi ;;
@@ -74,17 +76,26 @@ JS
   update) ctl stop; git pull --ff-only; setup; ctl start ;;
   password) node app/admin.mjs reset; ctl restart ;;
   whisper) sh runtime/install-whisper.sh ;;
+  docker) sh runtime/install-docker.sh; ctl restart ;;
   share)
-    command -v docker >/dev/null && docker info >/dev/null || { echo "Docker est requis seulement pour ce service SFTP isolé."; exit 1; }
+    command -v docker >/dev/null && docker info >/dev/null || { echo "Docker indisponible. Lance sh powerpilot docker ou reconnecte ta session SSH."; exit 1; }
     export POWERPILOT_UID=$(id -u) POWERPILOT_GID=$(id -g)
-    docker compose --profile share up -d shared-sftp
+    if docker compose version >/dev/null 2>&1; then
+      docker compose --profile share up -d shared-sftp
+    else
+      docker-compose --profile share up -d shared-sftp
+    fi
     ;;
   public)
     domain=${2:-};case "$domain" in ''|*[!a-zA-Z0-9.-]*) echo "Usage : sh powerpilot public DOMAINE" >&2; exit 1;; esac
-    if [ "${3:-}" = --managed ]; then sh runtime/proxy.sh install "$domain" "$(port)"; exit; fi
-    printf '%s {\n    respond /internal/* 404\n    reverse_proxy 127.0.0.1:%s\n}\n' "$domain" "$(port)"
-    echo "Ajoute ce bloc au Caddyfile de ton reverse proxy, puis recharge-le. Aucun serveur Web existant n’a été modifié."
+    case "${3:-}" in
+      '') mode=auto ;;
+      --managed) mode=install ;;
+      --config) mode=config ;;
+      *) echo "Usage : sh powerpilot public DOMAINE [--managed|--config]" >&2; exit 1 ;;
+    esac
+    sh runtime/proxy.sh "$mode" "$domain" "$(port)"
     ;;
   local) sh runtime/proxy.sh stop; echo "PowerPilot reste accessible sur http://127.0.0.1:$(port). Retire sa route dans le reverse proxy si nécessaire." ;;
-  *) echo "Usage : sh powerpilot {install|start|stop|restart|status|logs|foreground|update|password|whisper|share|public DOMAINE [--managed]|local}" ;;
+  *) echo "Usage : sh powerpilot {install|start|stop|restart|status|logs|foreground|update|password|whisper|docker|share|public DOMAINE [--managed|--config]|local}" ;;
 esac

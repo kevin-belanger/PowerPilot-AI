@@ -34,7 +34,7 @@ function renderHostCapacity(root,id='local'){
     root.append(line);
     if(h.platform)root.append(el('small','small-copy',[h.platform,h.arch,h.processor].filter(Boolean).join(' · ')));
     if(h.swapTotalMiB!=null)root.append(el('small','small-copy','Swap : '+format(h.swapFreeMiB)+' libres / '+format(h.swapTotalMiB)));
-    if(h.canCreateDocker===false&&h.platform)root.append(el('small','small-copy','Docker indisponible (facultatif).'));
+    if(h.canCreateDocker===false&&h.platform)root.append(el('small','small-copy','Docker indisponible. Les services conteneurisés sont suspendus.'));
     if(h.dockerMemoryMiB!=null)root.append(el('small','small-copy','Moteur Docker : '+format(h.dockerMemoryMiB)+' RAM · '+(h.dockerCpus??'—')+' vCPU'));
     if(h.memoryTotalMiB>0&&h.memoryAvailableMiB!=null){const progress=el('progress','resource-meter');progress.max=h.memoryTotalMiB;progress.value=Math.min(h.memoryAvailableMiB,h.memoryTotalMiB);progress.setAttribute('aria-label','Mémoire vive disponible');root.append(progress);}
     root.append(el('small','small-copy','Charge 1 min : '+(h.load1==null?'—':h.load1.toFixed(2))+' · Disque : '+format(h.diskAvailableMiB)+' · '+(h.diskScope||'')));

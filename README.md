@@ -66,7 +66,7 @@ Le shell natif fonctionne dans le conteneur du moteur ; les commandes MCP peuven
 - Dans un projet, ouvre **Ressources** pour définir les environnements et connecteurs communs. Les conversations héritent automatiquement de ces accès ; leurs panneaux **Environnements** et **Connecteurs** permettent de les exclure ou d'ajouter leurs propres accès (lecture seule ou lecture/écriture pour les connecteurs). Un agent délégué par une conversation reçoit une copie de ses accès effectifs au lancement ; les nouveaux accès du projet ne lui sont pas attribués automatiquement. Un agent lancé directement depuis une tâche sans héritage de conversation utilise les accès du projet et ses accès supplémentaires.
 - Crée un conteneur ou ajoute une connexion SSH depuis une conversation ou un projet, sans passer par l'inventaire. Choisis la portée de la nouvelle association. Retirer une association ne supprime ni le conteneur ni ses fichiers, ni le connecteur ou ses comptes. La suppression explicite d'une ressource retire aussi ses associations. Les accès directs existants sont conservés à la mise à jour.
 - Le MCP commun expose `get_work_context`, `list_available_environments`, `get_host_resources`, `request_environment_access`, `request_environment_creation`, `list_available_connectors` et `request_connector_access`. Le contexte et les autorisations sont relus à chaque appel. Les outils existants de commande et de connexion restent limités aux accès effectifs. Le catalogue de découverte contient les noms, utilités et associations (y compris les noms d'autres conversations), mais pas les secrets SSH/jetons ni leur historique. Une demande d'accès affiche la justification, les associations et la portée dans la conversation ; l'utilisateur peut accepter ou refuser. Une création affiche aussi la capacité serveur et permet d'ajuster la mémoire et les CPU.
-- Les capacités locales proviennent de l'OS natif ; les capacités et limites du moteur Docker optionnel sont distinctes. La somme des limites des conteneurs PowerPilot actifs est distincte de la consommation réelle ; les limites illimitées ou inconnues sont signalées. Les connexions SSH autorisées peuvent être sondées en lecture seule. La création Docker demeure **locale**, sans provisionnement distant automatique. Une demande IA doit avoir des limites explicites compatibles avec la capacité totale du serveur ; la mémoire disponible est indicative et il n'y a ni réservation ni ordonnanceur. Les données indisponibles ne sont pas inventées.
+- Les capacités locales proviennent de l'OS natif ; les capacités et limites du moteur Docker sont distinctes. La somme des limites des conteneurs PowerPilot actifs est distincte de la consommation réelle ; les limites illimitées ou inconnues sont signalées. Les connexions SSH autorisées peuvent être sondées en lecture seule. La création Docker demeure **locale**, sans provisionnement distant automatique. Une demande IA doit avoir des limites explicites compatibles avec la capacité totale du serveur ; la mémoire disponible est indicative et il n'y a ni réservation ni ordonnanceur. Les données indisponibles ne sont pas inventées.
 
 ## Panneau Moteur et images (0.13.6–0.13.7)
 
@@ -117,9 +117,9 @@ L'espace principal réunit quatre concepts distincts :
 
 Les comptes et conversations créés avec les versions précédentes sont conservés : les nouvelles propriétés sont facultatives et initialisées automatiquement. La limite de simultanéité est configurable comme indiqué ci-dessus.
 
-## Installation — 0.17.1
+## Installation — 0.17.2
 
-PowerPilot utilise désormais un contrôleur **natif** (Node.js 24) sur Linux (Ubuntu/Debian avec systemd) et macOS (Intel ou Apple Silicon avec launchd). Le code applicatif, l'interface Web, les conversations et le MCP sont communs. Docker n'est pas nécessaire au démarrage. Le service fonctionne avec l'utilisateur qui l'installe et démarre avec le système ; sudo sert uniquement à installer le service système ou les dépendances demandées.
+PowerPilot utilise désormais un contrôleur **natif** (Node.js 24) sur Linux (Ubuntu/Debian avec systemd) et macOS (Intel ou Apple Silicon avec launchd). Le code applicatif, l'interface Web, les conversations et le MCP sont communs. Docker fournit les services isolés et est configuré par défaut ; le contrôleur et les accélérateurs IA restent natifs. Le service fonctionne avec l'utilisateur qui l'installe et démarre avec le système ; sudo sert uniquement à installer le service système ou les dépendances demandées.
 
 ### Nouvelle installation
 
@@ -133,7 +133,9 @@ L'installation clone le dépôt dans `~/PowerPilotAI`, utilise Node 24+ s'il est
 
 Le port local 8085 peut être changé sur une **nouvelle** installation avec `POWERPILOT_PORT=8086 sh /tmp/powerpilot-install.sh`. Il est conservé dans `data/port`. Les services existants ne sont pas modifiés.
 
-**Docker facultatif :** installe Docker Engine sur Linux, ou Docker Desktop / Colima sur macOS si tu veux des environnements Linux, des comptes Codex/Claude isolés, SearXNG géré, les workers Git/Rclone/IMAP/SMTP ou le partage SFTP. Démarre le moteur et assure-toi que le compte PowerPilot a accès à son socket Unix, puis lance `sh powerpilot restart`. PowerPilot détecte les sockets Docker Desktop, Colima et Linux. Colima et Docker Desktop peuvent nécessiter une session utilisateur ouverte ; le contrôleur natif reste indépendant. L'accès Docker équivaut à des privilèges élevés sur l'hôte ; ne partage jamais le socket publiquement.
+**Docker :** l’installateur réutilise un moteur local accessible. Sinon, il installe Docker Engine (Ubuntu/Debian) ou Homebrew, Colima et le client Docker sur macOS. Une nouvelle VM Colima unique utilise la virtualisation Apple et les montages VirtioFS, environ la moitié de la mémoire et des CPU (maximum 8 Gio / 4 CPU au départ), et démarre via launchd sous le compte PowerPilot, sans session graphique. Un moteur/une VM déjà configuré(e) n’est pas redimensionné(e). L’installation ajoute le compte Linux au groupe docker si nécessaire : reconnecte SSH ensuite. Le socket sélectionné est conservé dans `data/docker-host` ; le serveur et les commandes PowerPilot utilisent le même moteur. Si Docker est arrêté, l’interface native reste utilisable en mode dégradé. L’accès Docker équivaut à des privilèges élevés sur l’hôte ; ne partage jamais le socket publiquement.
+
+Pour installer ou réinitialiser uniquement le moteur d’un déploiement natif existant : `cd ~/PowerPilotAI && sh powerpilot docker`. Pour modifier une VM Colima, utilise ses commandes habituelles ; PowerPilot ne réserve pas de ressources supplémentaires par conteneur en dehors de ses limites configurées.
 
 ### Accès
 
@@ -159,14 +161,14 @@ Les volumes Docker historiques ne sont pas migrés automatiquement ; conserve l'
 
 ### Reverse proxy facultatif
 
-PowerPilot ne démarre pas de serveur sur les ports 80/443 et ne modifie pas les configurations Nginx, Apache, Caddy ou Traefik existantes. Si un proxy est déjà disponible, crée une route pour un nom de domaine dédié vers le port local, en préservant Host, X-Forwarded-Proto=https, les WebSockets et le streaming, et en bloquant `/internal/*`.
+Par défaut, lors de l’installation locale, PowerPilot ne démarre pas de serveur sur les ports 80/443 et ne modifie pas les configurations Nginx, Apache, Caddy ou Traefik existantes. Si un proxy est déjà disponible, crée une route pour un nom de domaine dédié vers le port local, en préservant Host, X-Forwarded-Proto=https, les WebSockets et le streaming, et en bloquant `/internal/*`.
 
 ```sh
 cd ~/PowerPilotAI
 sh powerpilot public ai.exemple.ca
 ```
 
-Cette commande affiche un bloc Caddyfile à intégrer à ton Caddy existant. Si les ports 80/443 sont libres et que le binaire Caddy est installé, `sh powerpilot public ai.exemple.ca --managed` installe explicitement un service Caddy natif dédié (aucune modification du proxy existant). `sh powerpilot local` arrête seulement ce service dédié. Caddy gère les certificats TLS automatiquement si le domaine et les ports sont correctement configurés. Pour un autre proxy, configure la même cible. HTTPS est nécessaire pour le microphone lorsque le navigateur n'est pas sur localhost. Le pare-feu et les DNS restent sous le contrôle de l'administrateur.
+Cette commande démarre un conteneur Caddy dédié si les ports 80/443 sont libres. L’image officielle est récupérée par Docker ; les certificats restent dans des volumes Docker persistants. Sur Linux le proxy accède au contrôleur via le réseau hôte ; sur macOS il emprunte l’alias du moteur (Colima ou Docker Desktop). Le chemin est testé depuis un conteneur avant le déploiement. Si les ports sont occupés, la commande affiche la configuration du proxy existant sans le modifier. Ajoute `--config` pour afficher seulement cette configuration ; `--managed` exige au contraire le proxy dédié et échoue si les ports sont occupés. `sh powerpilot local` supprime uniquement le conteneur dédié, sans effacer les certificats. Caddy gère les certificats TLS automatiquement si le DNS et les ports sont correctement configurés. Pour un autre proxy, configure la même cible. HTTPS est nécessaire pour le microphone lorsque le navigateur n’est pas sur localhost. Le pare-feu et les DNS restent sous le contrôle de l’administrateur.
 
 ## Environnements Linux
 
