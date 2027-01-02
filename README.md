@@ -117,7 +117,7 @@ L'espace principal réunit quatre concepts distincts :
 
 Les comptes et conversations créés avec les versions précédentes sont conservés : les nouvelles propriétés sont facultatives et initialisées automatiquement. La limite de simultanéité est configurable comme indiqué ci-dessus.
 
-## Installation — 0.17.2
+## Installation — 0.17.3
 
 PowerPilot utilise désormais un contrôleur **natif** (Node.js 24) sur Linux (Ubuntu/Debian avec systemd) et macOS (Intel ou Apple Silicon avec launchd). Le code applicatif, l'interface Web, les conversations et le MCP sont communs. Docker fournit les services isolés et est configuré par défaut ; le contrôleur et les accélérateurs IA restent natifs. Le service fonctionne avec l'utilisateur qui l'installe et démarre avec le système ; sudo sert uniquement à installer le service système ou les dépendances demandées.
 

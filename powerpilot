@@ -15,11 +15,32 @@ case "$platform" in
   Darwin) manager=launchd ;;
   *) echo "Système non pris en charge."; exit 1 ;;
 esac
+# launchd removes a job asynchronously after bootout; bootstrap may temporarily
+# return error 5 even when the plist and its permissions are correct.
+mac_start(){
+  attempt=0
+  while [ "$attempt" -lt 5 ]; do
+    if admin launchctl bootstrap system "/Library/LaunchDaemons/$label.plist" 2>/dev/null; then return 0; fi
+    attempt=$((attempt+1))
+    sleep 1
+  done
+  admin launchctl bootstrap system "/Library/LaunchDaemons/$label.plist"
+}
+mac_stop(){
+  if ! admin launchctl print "system/$label" >/dev/null 2>&1; then return 0; fi
+  admin launchctl bootout "system/$label" || return 1
+  attempt=0
+  while admin launchctl print "system/$label" >/dev/null 2>&1; do
+    attempt=$((attempt+1))
+    if [ "$attempt" -ge 10 ]; then echo "Le service PowerPilot ne s’est pas arrêté." >&2; return 1; fi
+    sleep 1
+  done
+}
 ctl(){
   if [ "$manager" = systemd ]; then admin systemctl "$1" "$service"; else
     case "$1" in
-      start) admin launchctl bootstrap system "/Library/LaunchDaemons/$label.plist" ;;
-      stop) admin launchctl bootout "system/$label" ;;
+      start) mac_start ;;
+      stop) mac_stop ;;
       restart) admin launchctl kickstart -k "system/$label" ;;
       status) admin launchctl print "system/$label" ;;
     esac
@@ -35,7 +56,7 @@ install_service(){
     admin systemctl enable --now "$service"
     ctl restart
   else
-    ctl stop 2>/dev/null || true
+    ctl stop
     admin install -o root -g wheel -m 644 data/powerpilot.plist "/Library/LaunchDaemons/$label.plist"
     ctl start
   fi
