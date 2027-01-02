@@ -123,7 +123,23 @@ test('Agents dans Chromium : navigation, ressources, brouillons, images, survol 
     assert.equal(uploads.length,0);await one.getByRole('button',{name:'Retirer collee.png'}).click();assert.equal(await one.locator('.chat-attachment').count(),0);
     await one.locator('[data-role=upload]').setInputFiles([{name:'test.txt',mimeType:'text/plain',buffer:Buffer.from('test')},{name:'gardee.png',mimeType:'image/png',buffer:png}]);
     assert.equal(await one.locator('.chat-attachment').count(),2);assert.equal(uploads.length,0);
+    assert.equal(await one.locator('[data-role=liveActivity]').isVisible(),false);
+    assert.equal(await one.locator('[data-role=activityHistoryToggle]').isVisible(),false);
     await one.locator('[data-role=send]').click();await one.locator('[data-role=stop]').waitFor();
+    const live=one.locator('[data-role=liveActivity]');await live.waitFor();
+    const action={key:'cmd',label:'Commande locale',detail:'git status',state:'running',at:Date.now(),updatedAt:Date.now()};
+    rows[0].activity=[action];rows[0].currentActivity=action;
+    await live.getByText('git status',{exact:true}).waitFor();
+    const originalMessage=await one.locator('.chat-message.assistant').first().elementHandle();
+    action.detail='git diff';action.updatedAt=Date.now();
+    await live.getByText('git diff',{exact:true}).waitFor();
+    assert.equal(await originalMessage.evaluate(el=>el.isConnected),true);
+    await one.locator('[data-role=activityLiveToggle]').click();
+    await one.getByText('Journal d’activité',{exact:true}).waitFor();
+    await one.locator('.activity-item summary').filter({hasText:'Commande locale'}).waitFor();
+    await one.locator('[data-role=panelClose]').click();
+    action.state='completed';rows[0].currentActivity=null;
+    await live.getByText('En attente du moteur…',{exact:true}).waitFor();
     assert.deepEqual(uploads,['test.txt','gardee.png']);assert.ok(rows[0].messages.at(-1).text.includes('attachments/gardee.png'));assert.ok(!rows[0].messages.at(-1).text.includes('collee.png'));
     await one.locator('.chat-sent-image').waitFor();await page.waitForFunction(()=>document.querySelector('.chat-sent-image')?.naturalWidth>0);
     const picture=await one.locator('.chat-sent-image').boundingBox();assert.ok(picture.width<=210&&picture.height<=145);assert.ok(Math.abs(picture.width/picture.height-2)<0.03);
@@ -133,6 +149,9 @@ test('Agents dans Chromium : navigation, ressources, brouillons, images, survol 
     assert.equal(await page.locator('#chatImageDownload').getAttribute('download'),'gardee.png');await page.locator('#chatImageClose').click();
     assert.equal(await one.locator('[data-role=feedback]').isVisible(),false);
     await one.locator('[data-role=stop]').click();assert.equal(await two.locator('[data-role=prompt]').inputValue(),'');
+    await live.waitFor({state:'hidden'});await one.locator('[data-role=activityHistoryToggle]').waitFor();
+    await one.locator('[data-role=activityHistoryToggle]').click();
+    await one.locator('.activity-item summary').waitFor();await one.locator('[data-role=panelClose]').click();
     await page.locator('#updateNotice').click();await page.locator('#applyUpdate').click();await page.locator('#updateOverlay[open]').waitFor();
     await page.waitForFunction(()=>document.querySelector('#updateOverlayMessage').textContent.includes('Installation'));
     update={...update,state:'rollback',message:'Restauration en cours'};
@@ -255,4 +274,32 @@ test('Panneau Moteur : catalogue natif, efforts compatibles, saisie manuelle, qu
   // Claude gets documented aliases without a fake quota or a Codex quota request.
   ctx.document.hidden=false;Object.assign(chat.record,{provider:'claude',model:'',effort:''});chat.panelToken++;
   await vm.runInContext('renderEnginePanel(chat)',ctx);assert.ok(label('Modèle').children.some(n=>n.value==='sonnet'));assert.equal(quotaCalls,3);assert.ok(all().some(n=>n.textContent.includes('quota d’abonnement Claude')));
+});
+
+test('Activité en cours : action réelle, approbation, attente et historique discret',async()=>{
+  const source=await readFile('app/public/agent-chat.js','utf8'),node=()=>({hidden:true,textContent:'',dataset:{},addEventListener(){}});
+  const nodes=new Map(),r=id=>{if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);};
+  const ctx=vm.createContext({$:r,window:{addEventListener(){}}});
+  vm.runInContext(source,ctx);
+  const c={status:'running',activity:[],currentActivity:null},chat={record:c,r};
+  assert.equal(ctx.chatActivityText(c)[0],'En attente du moteur…');
+  Object.assign(c,{currentActivity:{label:'Outil · Read',detail:'{"file_path":"/tmp/test.js"}'}});
+  ctx.renderChatActivity(chat);assert.equal(r('activityLabel').textContent,'Lecture de fichier');assert.equal(r('activityDetail').textContent,'/tmp/test.js');assert.equal(r('liveActivity').hidden,false);
+  c.currentActivity={label:'Commande · Ubuntu',detail:'git status'};ctx.renderChatActivity(chat);assert.equal(r('activityDetail').textContent,'git status');
+  c.currentActivity={label:'Connecteur · Gmail · send',detail:'{"body":"privé"}'};ctx.renderChatActivity(chat);assert.equal(r('activityDetail').hidden,true);
+  c.approvals=[{}];ctx.renderChatActivity(chat);assert.equal(r('activityLabel').textContent,'Autorisation requise');assert.equal(r('liveActivity').dataset.waiting,'true');
+  c.approvals=[];c.status='sleeping';c.activity=[c.currentActivity];ctx.renderChatActivity(chat);assert.equal(r('liveActivity').hidden,true);assert.equal(r('activityHistoryToggle').hidden,false);
+  c.activity=[];ctx.renderChatActivity(chat);assert.equal(r('activityHistoryToggle').hidden,true);
+});
+
+test('Suppression de conversation : synchronisation des listes et inventaires visibles',async()=>{
+  const source=await readFile('app/public/agent-chat.js','utf8'),nodes=new Map(),calls=[];
+  const $=id=>{if(!nodes.has(id))nodes.set(id,{hidden:false,addEventListener(){}});return nodes.get(id);};
+  const ctx=vm.createContext({$,window:{addEventListener(){}},confirm:()=>true,setTimeout(){},clearTimeout(){},
+    agentApi:async(path)=>{calls.push(path);return path==='/conversations'?[]:{ok:true};},
+    updateWorkbenchConversations:rows=>calls.push(['workspace',rows.length]),loadEnvironments:()=>calls.push('environments'),loadConnectors:()=>calls.push('connectors')});
+  vm.runInContext(source,ctx);
+  vm.runInContext("agentConversations=[{id:'test',name:'Test'}];renderConversationManager=()=>{};chatToast=()=>{};",ctx);
+  await ctx.deleteChat('test','Test');
+  assert.deepEqual(calls,['/conversations/test/remove','/conversations',['workspace',0],'environments','connectors']);
 });

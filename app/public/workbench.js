@@ -69,6 +69,7 @@ async function refreshWorkbench({render=true}={}){
 function updateWorkbenchConversations(list){
   wbTrackRead(list,!wb.readReady);wb.readReady=true;wb.conversations=list;renderWorkbenchSidebar();renderWorkbenchContext();
   if(wb.view.type==='history'||wb.view.type==='project'&&wb.projectTab==='Conversations')renderWorkbenchView();
+  else if(wb.view.type==='home'||wb.view.type==='newChat')renderRecentConversations($('wbPane').querySelector('.wb-recent-conversations'));
 }
 const wbMobile=()=>typeof matchMedia==='function'&&matchMedia('(max-width: 760px)').matches;
 function wbPanelOpen(panel){return !$('workbench').classList.contains('wb-'+panel+'-hidden');}
@@ -183,6 +184,13 @@ function wbConversationRow(c){
   row.append(info,actions);return row;
 }
 function wbConversationList(root,rows){if(!rows.length)root.append(wbEmpty('Aucune conversation.'));for(const c of rows.slice().sort((a,b)=>Number(b.pinned)-Number(a.pinned)||b.updatedAt-a.updatedAt))root.append(wbConversationRow(c));}
+function renderRecentConversations(section){
+  if(!section)return;
+  const recent=wb.conversations.filter(c=>!c.archived).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,5),signature=JSON.stringify(recent);
+  if(section.dataset.signature===signature)return;
+  section.dataset.signature=signature;section.hidden=!recent.length;section.replaceChildren();
+  if(recent.length){section.append(wbNode('h2','wb-subheading','Conversations récentes'));wbConversationList(section,recent);}
+}
 function wbNewConversation(root,projectId=null){
   const p=wbProject(projectId),options=wbAccountOptions(),last=wbLastAccount();
   root.replaceChildren(wbHeading(p?'Nouvelle conversation · '+p.name:'Nouvelle conversation','Choisis le moteur IA pour commencer.'));
@@ -193,7 +201,7 @@ function wbNewConversation(root,projectId=null){
   const row=wbNode('div','wb-actions');row.append(submit,wbButton('Configuration avancée',async()=>{agentPreset={accountId:engine.value,projectId:projectId||''};openApp('agentSetup');await loadAgentChoices();}));form.append(row);
   form.addEventListener('submit',async e=>{e.preventDefault();if(submit.disabled)return;submit.disabled=true;try{const c=await agentApi('/conversations',{accountId:engine.value,name:name.value,projectId:projectId||null});wbRememberAccount(engine.value);await loadAgentConversations(c.id);}catch(error){wbStatus(error.message);}finally{submit.disabled=false;}});
   root.append(form);
-  if(!projectId){const recent=wb.conversations.filter(c=>!c.archived).sort((a,b)=>b.updatedAt-a.updatedAt).slice(0,5);if(recent.length){root.append(wbNode('h2','wb-subheading','Conversations récentes'));wbConversationList(root,recent);}}
+  if(!projectId){const recent=wbNode('section','wb-recent-conversations');root.append(recent);renderRecentConversations(recent);}
 }
 function wbProjectForm(root,id){
   const p=wbProject(id);const {form}=wbForm(root,p?'Modifier le projet':'Nouveau projet','Les fichiers et instructions restent indépendants des moteurs.',async()=>{

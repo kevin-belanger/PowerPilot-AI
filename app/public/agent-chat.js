@@ -53,10 +53,15 @@ async function loadAgentConversations(preferredId){
       if(current?.approvalCount&&!previous.approvalCount&&!chatWindows.has(current.id))chatToast(current.name+' — Autorisation requise',true);
       if(previous.status==='running'&&current&&current.status!=='running')chatToast(current.name+' — '+(chatStates[current.status]||current.status),true);
     }
+    const removed=agentConversations.some(c=>!list.some(row=>row.id===c.id));
     agentConversations=list;
     for(const [id,chat] of chatWindows)if(chat.record.kind!=='agent'&&!list.some(c=>c.id===id))closeApp(chat.w.id,{completed:true});
     const signature=JSON.stringify(list);if(signature!==agentManagerSignature){agentManagerSignature=signature;renderConversationManager();}
     if(typeof updateWorkbenchConversations==='function')updateWorkbenchConversations(list);
+    if(removed){
+      if(typeof loadEnvironments==='function'&&!$('environments').hidden)loadEnvironments();
+      if(typeof loadConnectors==='function'&&!$('connectors').hidden)loadConnectors();
+    }
     if(preferredId&&typeof preferredId==='string')await openChat(preferredId);
   }catch(e){agentMessage(e.message);}
   finally{if(generation===agentListGeneration&&(!$('agents').hidden||chatWindows.size||typeof updateWorkbenchConversations==='function'||agentConversations.some(c=>c.status==='running')))agentListTimer=setTimeout(loadAgentConversations,3500);}
@@ -76,9 +81,10 @@ function chatUI(id,record){
   w.innerHTML=`
     <div class="titlebar"><div class="window-title"><span>◈</span><span data-role="title"></span></div><div class="controls"><button data-action="min" aria-label="Réduire">−</button><button data-action="max" aria-label="Agrandir">□</button><button data-action="close" aria-label="Fermer">×</button></div></div>
     <div class="chat-shell">
-      <header class="chat-top"><div class="chat-identity"><strong data-role="name"></strong><small data-role="identity"></small></div><span class="chat-state" data-role="state"></span><div class="chat-resource-tools"><button class="chat-button" data-role="engineToggle">Moteur</button><button class="chat-button" data-role="environmentToggle">Environnements</button><button class="chat-button" data-role="connectorToggle">Connecteurs</button><button class="chat-button" data-role="filesToggle">Fichiers</button><button class="chat-button" data-role="configToggle">Réglages</button></div><button class="chat-button" data-role="resume" hidden>Reprendre</button><button class="chat-button" data-role="stopRun" hidden>Interrompre</button></header>
+      <header class="chat-top"><div class="chat-identity"><strong data-role="name"></strong><small data-role="identity"></small></div><span class="chat-state" data-role="state"></span><div class="chat-resource-tools"><button class="chat-button" data-role="engineToggle">Moteur</button><button class="chat-button" data-role="environmentToggle">Environnements</button><button class="chat-button" data-role="connectorToggle">Connecteurs</button><button class="chat-button" data-role="filesToggle">Fichiers</button><button class="chat-button" data-role="configToggle">Réglages</button></div><button type="button" class="chat-button chat-activity-icon" data-role="activityHistoryToggle" title="Journal d’activité" aria-label="Journal d’activité" aria-pressed="false" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></button><button class="chat-button" data-role="resume" hidden>Reprendre</button><button class="chat-button" data-role="stopRun" hidden>Interrompre</button></header>
       <div class="chat-middle">
         <div class="chat-main"><div class="chat-transcript" data-role="transcript" aria-live="off"></div><button class="chat-jump chat-button" data-role="jump" hidden>↓ Dernier message</button>
+          <div class="chat-live-activity" data-role="liveActivity" hidden><span class="chat-activity-dot" aria-hidden="true"></span><span class="chat-activity-copy" role="status"><span data-role="activityLabel"></span><span data-role="activityDetail"></span></span><button type="button" class="chat-button chat-activity-icon" data-role="activityLiveToggle" title="Journal d’activité" aria-label="Journal d’activité" aria-pressed="false" hidden><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 12h4l3-7 4 14 3-7h4"/></svg></button></div>
           <div class="chat-compose"><div class="chat-approval" data-role="approval" hidden></div><div class="chat-feedback" data-role="feedback" role="alert" hidden></div><form data-role="form" class="chat-compose-form"><div class="chat-attachments" data-role="attachments" hidden></div><textarea data-role="prompt" aria-label="Message" placeholder="Écris ton message…" maxlength="30000" rows="1"></textarea><div data-role="dictationPreview" class="dictation-preview" hidden></div><div data-role="dictationStrip" class="dictation-strip" hidden><canvas data-role="dictationMeter" class="dictation-meter" width="104" height="28" role="img" aria-label="Niveau du microphone" hidden></canvas><div data-role="dictationStatus" class="dictation-status" role="status" hidden></div></div><div class="chat-compose-tools"><button type="button" class="chat-button chat-compose-icon" data-role="attach" title="Joindre un fichier" aria-label="Joindre un fichier"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.4 11.6l-9 9a6 6 0 0 1-8.5-8.5l10-10a4 4 0 0 1 5.7 5.7l-10 10a2 2 0 0 1-2.8-2.8l9-9"/></svg></button><button type="button" class="chat-button chat-compose-icon" data-role="shared" title="Joindre un fichier partagé (/shared)" aria-label="Joindre un fichier partagé"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7V5a2 2 0 0 1 2-2h4l2 3h8a2 2 0 0 1 2 2v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7z"/><circle cx="12" cy="12" r="1.5"/><circle cx="8" cy="16" r="1.5"/><circle cx="16" cy="16" r="1.5"/><path d="M11 13l-2 2m4-2 2 2"/></svg></button><input data-role="upload" type="file" multiple hidden><span data-role="model" class="small-copy"></span><span class="toolbar-spacer"></span><button type="button" class="chat-button chat-compose-icon dictation-mic" data-role="dictation" title="Dicter un message" aria-label="Dicter un message"></button><button type="button" class="chat-button chat-compose-icon" data-role="dictationCancel" title="Annuler la dictée" aria-label="Annuler la dictée" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button><button type="button" class="chat-button chat-compose-icon" data-role="stop" title="Interrompre la réponse de l’IA" aria-label="Interrompre la réponse de l’IA" hidden><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button><button type="submit" class="button chat-compose-icon chat-send" data-role="send" title="Envoyer" aria-label="Envoyer"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg></button></div></form></div>
         </div>
         <aside class="chat-panel" data-role="panel" hidden><div class="chat-panel-head"><strong data-role="panelTitle"></strong><button class="chat-button" data-role="panelClose" aria-label="Fermer le panneau">×</button></div><div class="chat-panel-content" data-role="panelContent"></div></aside>
@@ -178,7 +184,7 @@ function renderChatRecord(chat,c){
   const oldResources=JSON.stringify([chat.record.environmentIds,chat.record.connectorGrants,chat.record.excludedEnvironmentIds,chat.record.excludedConnectorIds,chat.record.projectResources]);
   const previousAccount=chat.record.accountId,previousStatus=chat.record.status;chat.record=c;const r=chat.r;if(c.archived&&typeof cancelDictation==='function')cancelDictation(chat);
   r('title').textContent=c.name;r('name').textContent=c.name;chat.w.setAttribute('aria-label',c.name);chat.w.dataset.status=c.approvals?.length?'Autorisation requise':chatStates[c.status]||c.status;
-  r('identity').textContent=(c.accountId?c.accountName+' · '+engineLabel(c.provider):'Aucun moteur attribué')+(c.project?' · '+c.project:'');r('state').textContent=chatStates[c.status]||c.status;r('state').dataset.state=c.status;r('state').hidden=c.status==='sleeping';r('state').title=chatStates[c.status]||c.status;
+  r('identity').textContent=(c.accountId?c.accountName+' · '+engineLabel(c.provider):'Aucun moteur attribué')+(c.project?' · '+c.project:'');r('state').textContent=chatStates[c.status]||c.status;r('state').dataset.state=c.status;r('state').hidden=['sleeping','running','queued','switching'].includes(c.status);r('state').title=chatStates[c.status]||c.status;
   r('model').textContent=c.accountId?(c.model||'Modèle par défaut'):'Choisir un moteur';r('model').title=r('model').textContent;updateChatComposer(chat);r('prompt').disabled=!!c.archived;r('stop').hidden=!['running','queued'].includes(c.status);
   if(c.kind==='agent'){
     r('form').hidden=true;r('resume').hidden=!['interrupted','error','cancelled'].includes(c.status)||!c.accountId;
@@ -186,7 +192,8 @@ function renderChatRecord(chat,c){
     r('engineToggle').hidden=['queued','running','completed'].includes(c.status);
   }
   if(chat.initial){r('prompt').value=c.draft||'';fitChatPrompt(chat);chat.initial=false;}
-  const signature=JSON.stringify([c.messages,c.partial,c.status,c.error,c.archived,c.accountId,!!c.activity?.length,!!c.usage]);
+  renderChatActivity(chat);
+  const signature=JSON.stringify([c.messages,c.partial,c.status,c.error,c.archived,c.accountId]);
   if(chat.signature!==signature){
     const bottom=chatAtBottom(chat)||!chat.signature;const transcript=r('transcript'),scrollTop=transcript.scrollTop;transcript.replaceChildren();
     if(!c.messages.length)transcript.append(chatNode('div','chat-welcome',c.kind==='agent'?'Cette exécution autonome est en attente.':'Que veux-tu faire aujourd’hui ?'));
@@ -200,8 +207,7 @@ function renderChatRecord(chat,c){
       else {const previous=messages.slice(0,i).findLastIndex(x=>x.role==='user');if(previous>=0)actions.append(managerAction('Régénérer',async()=>{if(confirm('Relancer ce message dans une nouvelle branche ? Des commandes peuvent être exécutées à nouveau.'))await makeBranch(chat,previous,{draft:messages[previous].text,send:true});}));}
       footer.append(actions,detail);box.append(footer);transcript.append(box);
     }
-    if(c.partial){const partial=chatNode('article','chat-message assistant');partial.append(chatNode('strong','','Agent · réponse en cours'),renderChatMarkdown(c.partial,chat.id));transcript.append(partial);}
-    if(c.status==='running'||c.activity?.length||c.usage){const activity=chatNode('div','chat-working');if(c.status==='running')activity.append(chatNode('span','','● Agent en cours…'));activity.append(chatButton('Voir l’activité',()=>toggleChatPanel(chat,'activity')));transcript.append(activity);}
+    if(c.partial){const partial=chatNode('article','chat-message assistant');partial.append(renderChatMarkdown(c.partial,chat.id));transcript.append(partial);}
     if(c.error){const box=chatNode('div','chat-error',c.error);const previous=messages.findLastIndex(x=>x.role==='user');if(previous>=0&&c.status!=='running')box.append(managerAction('Réessayer dans une branche',async()=>{if(confirm('Réessayer ce message dans une nouvelle branche ?'))await makeBranch(chat,previous,{draft:messages[previous].text,send:true});}));transcript.append(box);}
     if(!c.accountId&&c.kind!=='agent')transcript.append(chatNode('div','chat-error','L’historique et les fichiers sont conservés. Attribue un moteur pour poursuivre.'),managerAction('Choisir un moteur',()=>{if(chat.panel!=='engine')toggleChatPanel(chat,'engine');}));
     if(c.archived)transcript.append(chatNode('div','chat-error','Conversation archivée.'),managerAction('Restaurer',()=>editChat(chat.id,{archived:false})));
@@ -224,7 +230,7 @@ async function refreshChat(chat){
   catch(e){if(chat.r('feedback').hidden||chat.feedbackKind==='connection'){chatFeedback(chat,e.message);chat.feedbackKind='connection';}}
   finally{chat.loading=false;if(chatWindows.get(chat.id)===chat)chat.timer=setTimeout(()=>refreshChat(chat),chat.record.status==='running'?900:chat.w.hidden?5000:3000);}
 }
-const chatPanels=[['engineToggle','engine'],['environmentToggle','environments'],['connectorToggle','connectors'],['filesToggle','files'],['configToggle','config']];
+const chatPanels=[['activityLiveToggle','activity'],['activityHistoryToggle','activity'],['engineToggle','engine'],['environmentToggle','environments'],['connectorToggle','connectors'],['filesToggle','files'],['configToggle','config']];
 function closeChatPanel(chat){
   chat.panel='';chat.enginePanel=null;chat.panelToken++;chat.r('panel').hidden=true;
   for(const [role] of chatPanels)chat.r(role).setAttribute('aria-pressed','false');
@@ -368,14 +374,44 @@ function renderChatApproval(chat){
   buttons.append(yes,chatButton('Refuser',()=>reply('decline'),'button secondary'));form.append(buttons);
   form.addEventListener('submit',e=>{e.preventDefault();reply('accept');});root.append(form);
 }
+function chatActivityText(c){
+  if(c.approvals?.length)return ['Autorisation requise',''];
+  if(c.status==='queued')return ['En attente d’exécution',''];
+  if(c.status==='switching')return ['Changement de moteur',''];
+  const a=c.currentActivity;
+  if(!a)return [c.partial?'Réponse en cours…':'En attente du moteur…',''];
+  const labels={'Outil · Bash':'Commande locale','Outil · Read':'Lecture de fichier','Outil · Edit':'Modification de fichier','Outil · Write':'Écriture de fichier','Outil · Glob':'Recherche de fichiers','Outil · Grep':'Recherche dans les fichiers','Outil · WebSearch':'Recherche Web','Outil · WebFetch':'Consultation Web'};
+  const label=labels[a.label]||a.label||'Utilisation d’un outil';
+  let detail='';
+  if(a.label==='Commande locale'||a.label?.startsWith('Commande · '))detail=a.detail;
+  else if(labels[a.label]){
+    try{const input=JSON.parse(a.detail);detail=input.command||input.file_path||input.pattern||input.query||input.url||'';}catch{}
+  }else if(a.label==='Recherche Web')detail=a.detail;
+  const compact=value=>String(value||'').replace(/\s+/g,' ').trim().slice(0,160);
+  return [compact(label),compact(detail)];
+}
+function renderChatActivity(chat){
+  const {record:c,r}=chat,active=['running','queued','switching'].includes(c.status),hasJournal=!!(c.activity?.length||c.usage);
+  const strip=r('liveActivity'),changed=strip.hidden===active,atBottom=changed&&chatAtBottom(chat);
+  strip.hidden=!active;strip.dataset.waiting=String(!!c.approvals?.length||c.status==='queued');
+  r('activityLiveToggle').hidden=!active;
+  r('activityHistoryToggle').hidden=active||!hasJournal;
+  if(active){
+    const [label,detail]=chatActivityText(c);
+    for(const [role,value] of [['activityLabel',label],['activityDetail',detail]]){
+      const node=r(role);if(node.textContent!==value)node.textContent=value;node.title=value;node.hidden=!value;
+    }
+  }
+  if(atBottom)jumpChat(chat);
+}
 function renderActivity(chat){
   const c=chat.record,signature=JSON.stringify([c.activity,c.usage]);if(signature===chat.activitySignature)return;chat.activitySignature=signature;
   const panel=chat.r('panelContent'),openKeys=new Set([...panel.querySelectorAll('details[open]')].map(d=>d.dataset.key));panel.replaceChildren();
   if(!c.activity?.length)panel.append(chatNode('p','small-copy','Les commandes et appels d’outils apparaissent ici.'));
   const checklist=c.activity?.findLast(item=>item.tasks?.length)?.tasks;
   if(checklist){const completed=checklist.filter(t=>t.completed).length;panel.append(chatNode('h3','','Tâches · '+completed+'/'+checklist.length));const progress=chatNode('progress');progress.max=checklist.length;progress.value=completed;panel.append(progress);for(const task of checklist)panel.append(chatNode('p','task-checklist',(task.completed?'✓ ':task.active?'● ':'○ ')+task.text));}
-  for(const [i,a] of (c.activity||[]).entries()){
-    const details=chatNode('details','activity-item');details.dataset.key=a.key||String(i);details.open=openKeys.has(details.dataset.key);
+  for(const [i,a] of [...(c.activity||[])].reverse().entries()){
+    const details=chatNode('details','activity-item');details.dataset.key=(a.key||String(i))+'-'+a.at;details.open=openKeys.has(details.dataset.key);
     const summary=chatNode('summary','',({running:'●',completed:'✓',error:'!',interrupted:'■'}[a.state]||'•')+' '+a.label);summary.dataset.state=a.state;details.append(summary);
     details.append(chatNode('small','',new Date(a.at).toLocaleTimeString('fr-CA')+' · '+Math.max(0,(a.updatedAt-a.at)/1000).toFixed(1)+' s'));
     if(a.detail)details.append(chatCode(a.detail,''));if(a.result)details.append(chatCode(a.result,'Résultat'));panel.append(details);

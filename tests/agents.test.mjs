@@ -121,11 +121,15 @@ test('Agents : comptes dédiés, reprise native, MCP filtré, deux tours maximum
     serviceEnabled=false;
     first.stdout.write(JSON.stringify({type:'thread.started',thread_id:nativeId})+'\n');
     first.stdout.write(JSON.stringify({type:'item.completed',item:{type:'agent_message',text:'Réponse 1'}})+'\n');
+    first.stdout.write(JSON.stringify({type:'item.started',item:{type:'command_execution',id:'cmd',command:'ls'}})+'\n');
+    await waitFor(()=>agents.getConversation(c.id).currentActivity?.key==='cmd');
+    assert.equal(agents.getConversation(c.id).currentActivity.detail,'ls');
     first.stdout.write(JSON.stringify({type:'item.completed',item:{type:'command_execution',id:'cmd',command:'ls',aggregated_output:'test',exit_code:0}})+'\n');
+    await waitFor(()=>agents.getConversation(c.id).currentActivity===null);
     first.stdout.write(JSON.stringify({type:'turn.completed',usage:{input_tokens:100,output_tokens:10}})+'\n');first.finish();
     second.stdout.write(JSON.stringify({type:'system',subtype:'init',session_id:nativeId})+'\n');
     await waitFor(()=>agents.getConversation(c.id).status==='sleeping');
-    assert.equal(agents.getConversation(c.id).sessionId,nativeId);
+    assert.equal(agents.getConversation(c.id).sessionId,nativeId);assert.equal(agents.getConversation(c.id).currentActivity,null);
     assert.equal(agents.getConversation(c.id).messages.at(-1).text,'Réponse 1');
     assert.equal(agents.getConversation(c.id).usage.input_tokens,100);
     assert.ok(agents.getConversation(c.id).activity.some(a=>a.label==='Commande locale'));

@@ -12,7 +12,7 @@ class Element{
   addEventListener(name,fn){this.listeners[name]=fn;}
   setAttribute(k,v){this.attributes[k]=v;}
   querySelectorAll(selector){
-    const matches=x=>selector==='input:checked'?x.tag==='input'&&x.checked:selector.split(',').includes(x.tag);
+    const matches=x=>selector==='input:checked'?x.tag==='input'&&x.checked:selector.startsWith('.')?x.classList.contains(selector.slice(1)):selector.split(',').includes(x.tag);
     const all=[];function scan(n){for(const x of n.children){if(!(x instanceof Element))continue;if(matches(x))all.push(x);scan(x);}}scan(this);return all;
   }
   querySelector(selector){return this.querySelectorAll(selector)[0]||null;}
@@ -91,6 +91,14 @@ test('Interface unifiée : création rapide, projets repliables, messages non lu
   await $('wbDrawerBackdrop').click();assert.equal($('wbSidebarToggle').attributes['aria-expanded'],'false');
   await $('wbContextToggle').click();documentEvents.keydown({key:'Escape',preventDefault(){}});assert.equal($('wbDrawerBackdrop').hidden,true);
   await $('wbContextToggle').click();$('wbContextBody').listeners.click({target:{closest:()=>true}});assert.equal($('wbContextToggle').attributes['aria-expanded'],'false');
+  // Deleting a recent conversation must update the home view without replacing the quick-create form.
+  await $('wbHome').click();const recent=pane.querySelector('.wb-recent-conversations'),draft=field('Nom (facultatif)');
+  assert.equal(recent.querySelectorAll('.wb-row').length,2);draft.value='Nom en cours de saisie';
+  conversations.splice(0,1);ctx.updateWorkbenchConversations(conversations.slice());
+  assert.equal(recent.querySelectorAll('.wb-row').length,1);assert.equal(field('Nom (facultatif)'),draft);assert.equal(draft.value,'Nom en cours de saisie');
+  conversations.splice(0);ctx.updateWorkbenchConversations([]);
+  assert.equal(recent.hidden,true);assert.equal(field('Nom (facultatif)'),draft);
+
 
 });
 
