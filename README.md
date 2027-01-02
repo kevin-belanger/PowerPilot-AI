@@ -117,13 +117,13 @@ L'espace principal réunit quatre concepts distincts :
 
 Les comptes et conversations créés avec les versions précédentes sont conservés : les nouvelles propriétés sont facultatives et initialisées automatiquement. La limite de simultanéité est configurable comme indiqué ci-dessus.
 
-## Installation — 0.17.0
+## Installation — 0.17.1
 
 PowerPilot utilise désormais un contrôleur **natif** (Node.js 24) sur Linux (Ubuntu/Debian avec systemd) et macOS (Intel ou Apple Silicon avec launchd). Le code applicatif, l'interface Web, les conversations et le MCP sont communs. Docker n'est pas nécessaire au démarrage. Le service fonctionne avec l'utilisateur qui l'installe et démarre avec le système ; sudo sert uniquement à installer le service système ou les dépendances demandées.
 
 ### Nouvelle installation
 
-Ouvre un terminal sous un compte utilisateur normal (pas root). Sur macOS, installe les outils de ligne de commande si Git n'est pas disponible : `xcode-select --install`. Sur Linux, Git et curl sont nécessaires.
+Ouvre un terminal sous un compte utilisateur normal (pas root). Sur macOS, l’installateur vérifie les outils Apple et, au besoin, installe automatiquement les Command Line Tools compatibles via Software Update, y compris en SSH sans interface graphique. Il ne lance ni installation complète de Xcode, ni mise à niveau de macOS. Sur Linux, l’installateur installe Git si nécessaire ; curl est requis pour télécharger le script.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/kevin-belanger/PowerPilot-AI/main/install.sh -o /tmp/powerpilot-install.sh && sh /tmp/powerpilot-install.sh
